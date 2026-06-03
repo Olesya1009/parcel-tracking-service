@@ -1,33 +1,30 @@
 package main
 
 import (
-	"database/sql"
-	"math/rand"
-	"testing"
-	"time"
+    "database/sql"
+    "math/rand"
+    "testing"
+    "time"
 
-	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
+    "github.com/stretchr/testify/require"
+    _ "modernc.org/sqlite"
 )
 
 var (
-	// randSource источник псевдо случайных чисел.
-	// Для повышения уникальности в качестве seed
-	// используется текущее время в unix формате (в виде числа)
-	randSource = rand.NewSource(time.Now().UnixNano())
-	// randRange использует randSource для генерации случайных чисел
-	randRange = rand.New(randSource)
+    randSource = rand.NewSource(time.Now().UnixNano())
+    randRange  = rand.New(randSource)
 )
 
-// getTestParcel возвращает тестовую посылку
 func getTestParcel() Parcel {
-	return Parcel{
-		Client:    1000,
-		Status:    ParcelStatusRegistered,
-		Address:   "test",
-		CreatedAt: time.Now().UTC().Format(time.RFC3339),
-	}
+    return Parcel{
+        Client:    1000,
+        Status:    ParcelStatusRegistered,
+        Address:   "test",
+        CreatedAt: time.Now().UTC().Format(time.RFC3339),
+    }
 }
+
+// openTestDB — вспомогательная функция: открывает БД и создаёт таблицу
 func openTestDB(t *testing.T) *sql.DB {
     t.Helper()
     db, err := sql.Open("sqlite", "tracker.db")
@@ -43,22 +40,18 @@ func openTestDB(t *testing.T) *sql.DB {
     return db
 }
 
-// TestAddGetDelete проверяет добавление, получение и удаление посылки
 func TestAddGetDelete(t *testing.T) {
-	// prepare
-	db, err := // настройте подключение к БД
-	store := NewParcelStore(db)
-	parcel := getTestParcel()
+    // prepare
+    db := openTestDB(t)         // ← используем вспомогательную функцию
+    store := NewParcelStore(db) // ← создаём store
+    parcel := getTestParcel()
 
-	// add
-	// добавьте новую посылку в БД, убедитесь в отсутствии ошибки и наличии идентификатора
+    // add
     id, err := store.Add(parcel)
     require.NoError(t, err)
     require.NotZero(t, id)
 
-	// get
-	// получите только что добавленную посылку, убедитесь в отсутствии ошибки
-	// проверьте, что значения всех полей в полученном объекте совпадают со значениями полей в переменной parcel
+    // get
     stored, err := store.Get(id)
     require.NoError(t, err)
     require.Equal(t, id, stored.Number)
@@ -67,36 +60,18 @@ func TestAddGetDelete(t *testing.T) {
     require.Equal(t, parcel.Address, stored.Address)
     require.Equal(t, parcel.CreatedAt, stored.CreatedAt)
 
-	// delete
-	// удалите добавленную посылку, убедитесь в отсутствии ошибки
-	 err = store.Delete(id)
+    // delete
+    err = store.Delete(id)
     require.NoError(t, err)
 
-	// проверьте, что посылку больше нельзя получить из БД
-	_, err = store.Get(id)
+    // проверяем что посылки больше нет
+    _, err = store.Get(id)
     require.ErrorIs(t, err, sql.ErrNoRows)
 }
 
-// TestSetAddress проверяет обновление адреса
 func TestSetAddress(t *testing.T) {
-	// prepare
-	db, err := // настройте подключение к БД
-
-	// add
-	// добавьте новую посылку в БД, убедитесь в отсутствии ошибки и наличии идентификатора
-
-	// set address
-	// обновите адрес, убедитесь в отсутствии ошибки
-	newAddress := "new test address"
-
-	// check
-	// получите добавленную посылку и убедитесь, что адрес обновился
-}
-
-// TestSetStatus проверяет обновление статуса
-func TestSetStatus(t *testing.T) {
-	// prepare
-	db := openTestDB(t)
+    // prepare
+    db := openTestDB(t)
     store := NewParcelStore(db)
     parcel := getTestParcel()
 
@@ -116,7 +91,8 @@ func TestSetStatus(t *testing.T) {
     require.Equal(t, newAddress, stored.Address)
 }
 
-func TestSetStatus(t *testing.T) {
+func TestSetStatus(t *testing.T) { // ← только одна функция с этим именем!
+    // prepare
     db := openTestDB(t)
     store := NewParcelStore(db)
     parcel := getTestParcel()
@@ -137,6 +113,7 @@ func TestSetStatus(t *testing.T) {
 }
 
 func TestGetByClient(t *testing.T) {
+    // prepare
     db := openTestDB(t)
     store := NewParcelStore(db)
 

@@ -97,28 +97,30 @@ func (s ParcelService) Delete(number int) error {
 }
 
 func main() {
+	// 1. Открываем файл БД
 	db, err := sql.Open("sqlite", "tracker.db")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer db.Close()
 
-	store := if err != nil {
-    fmt.Println(err)
-    return
-   }
-    defer db.Close()
+	// 2. Создаём таблицу, если её ещё нет
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS parcel (
+		number     INTEGER PRIMARY KEY AUTOINCREMENT,
+		client     INTEGER,
+		status     TEXT,
+		address    TEXT,
+		created_at TEXT
+	)`)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
 
-    _, err = db.Exec(`CREATE TABLE IF NOT EXISTS parcel (
-        number     INTEGER PRIMARY KEY AUTOINCREMENT,
-        client     INTEGER,
-        status     TEXT,
-        address    TEXT,
-        created_at TEXT
-    )`)
-    if err != nil {
-        fmt.Println(err)
-        return
-    }
-
-    store := NewParcelStore(db)
-    service := NewParcelService(store)
+	// 3. Создаём store и service — ОДИН РАЗ
+	store := NewParcelStore(db)
+	service := NewParcelService(store)
 
 	// регистрация посылки
 	client := 1
@@ -158,8 +160,7 @@ func main() {
 		return
 	}
 
-	// вывод посылок клиента
-	// предыдущая посылка не должна удалиться, т.к. её статус НЕ «зарегистрирована»
+	// предыдущая посылка не должна удалиться, т.к. статус НЕ «зарегистрирована»
 	err = service.PrintClientParcels(client)
 	if err != nil {
 		fmt.Println(err)
@@ -180,8 +181,7 @@ func main() {
 		return
 	}
 
-	// вывод посылок клиента
-	// здесь не должно быть последней посылки, т.к. она должна была успешно удалиться
+	// последней посылки здесь быть не должно — она удалилась
 	err = service.PrintClientParcels(client)
 	if err != nil {
 		fmt.Println(err)
