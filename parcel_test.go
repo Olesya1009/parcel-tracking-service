@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	_ "modernc.org/sqlite"
 )
 
 var (
@@ -27,6 +28,20 @@ func getTestParcel() Parcel {
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 }
+func openTestDB(t *testing.T) *sql.DB {
+    t.Helper()
+    db, err := sql.Open("sqlite", "tracker.db")
+    require.NoError(t, err)
+    _, err = db.Exec(`CREATE TABLE IF NOT EXISTS parcel (
+        number     INTEGER PRIMARY KEY AUTOINCREMENT,
+        client     INTEGER,
+        status     TEXT,
+        address    TEXT,
+        created_at TEXT
+    )`)
+    require.NoError(t, err)
+    return db
+}
 
 // TestAddGetDelete проверяет добавление, получение и удаление посылки
 func TestAddGetDelete(t *testing.T) {
@@ -37,14 +52,29 @@ func TestAddGetDelete(t *testing.T) {
 
 	// add
 	// добавьте новую посылку в БД, убедитесь в отсутствии ошибки и наличии идентификатора
+    id, err := store.Add(parcel)
+    require.NoError(t, err)
+    require.NotZero(t, id)
 
 	// get
 	// получите только что добавленную посылку, убедитесь в отсутствии ошибки
 	// проверьте, что значения всех полей в полученном объекте совпадают со значениями полей в переменной parcel
+    stored, err := store.Get(id)
+    require.NoError(t, err)
+    require.Equal(t, id, stored.Number)
+    require.Equal(t, parcel.Client, stored.Client)
+    require.Equal(t, parcel.Status, stored.Status)
+    require.Equal(t, parcel.Address, stored.Address)
+    require.Equal(t, parcel.CreatedAt, stored.CreatedAt)
 
 	// delete
 	// удалите добавленную посылку, убедитесь в отсутствии ошибки
+	 err = store.Delete(id)
+    require.NoError(t, err)
+
 	// проверьте, что посылку больше нельзя получить из БД
+	_, err = store.Get(id)
+    require.ErrorIs(t, err, sql.ErrNoRows)
 }
 
 // TestSetAddress проверяет обновление адреса
@@ -66,56 +96,84 @@ func TestSetAddress(t *testing.T) {
 // TestSetStatus проверяет обновление статуса
 func TestSetStatus(t *testing.T) {
 	// prepare
-	db, err := // настройте подключение к БД
+	db := openTestDB(t)
+    store := NewParcelStore(db)
+    parcel := getTestParcel()
 
-	// add
-	// добавьте новую посылку в БД, убедитесь в отсутствии ошибки и наличии идентификатора
+    // add
+    id, err := store.Add(parcel)
+    require.NoError(t, err)
+    require.NotZero(t, id)
 
-	// set status
-	// обновите статус, убедитесь в отсутствии ошибки
+    // set address
+    newAddress := "new test address"
+    err = store.SetAddress(id, newAddress)
+    require.NoError(t, err)
 
-	// check
-	// получите добавленную посылку и убедитесь, что статус обновился
+    // check
+    stored, err := store.Get(id)
+    require.NoError(t, err)
+    require.Equal(t, newAddress, stored.Address)
 }
 
-// TestGetByClient проверяет получение посылок по идентификатору клиента
+func TestSetStatus(t *testing.T) {
+    db := openTestDB(t)
+    store := NewParcelStore(db)
+    parcel := getTestParcel()
+
+    // add
+    id, err := store.Add(parcel)
+    require.NoError(t, err)
+    require.NotZero(t, id)
+
+    // set status
+    err = store.SetStatus(id, ParcelStatusSent)
+    require.NoError(t, err)
+
+    // check
+    stored, err := store.Get(id)
+    require.NoError(t, err)
+    require.Equal(t, ParcelStatusSent, stored.Status)
+}
+
 func TestGetByClient(t *testing.T) {
-	// prepare
-	db, err := // настройте подключение к БД
+    db := openTestDB(t)
+    store := NewParcelStore(db)
 
-	parcels := []Parcel{
-		getTestParcel(),
-		getTestParcel(),
-		getTestParcel(),
-	}
-	parcelMap := map[int]Parcel{}
+    parcels := []Parcel{
+        getTestParcel(),
+        getTestParcel(),
+        getTestParcel(),
+    }
+    parcelMap := map[int]Parcel{}
 
-	// задаём всем посылкам один и тот же идентификатор клиента
-	client := randRange.Intn(10_000_000)
-	parcels[0].Client = client
-	parcels[1].Client = client
-	parcels[2].Client = client
+    client := randRange.Intn(10_000_000)
+    parcels[0].Client = client
+    parcels[1].Client = client
+    parcels[2].Client = client
 
-	// add
-	for i := 0; i < len(parcels); i++ {
-		id, err := // добавьте новую посылку в БД, убедитесь в отсутствии ошибки и наличии идентификатора
+    // add
+    for i := 0; i < len(parcels); i++ {
+        id, err := store.Add(parcels[i])
+        require.NoError(t, err)
+        require.NotZero(t, id)
 
-		// обновляем идентификатор добавленной у посылки
-		parcels[i].Number = id
+        parcels[i].Number = id
+        parcelMap[id] = parcels[i]
+    }
 
-		// сохраняем добавленную посылку в структуру map, чтобы её можно было легко достать по идентификатору посылки
-		parcelMap[id] = parcels[i]
-	}
+    // get by client
+    storedParcels, err := store.GetByClient(client)
+    require.NoError(t, err)
+    require.Equal(t, len(parcels), len(storedParcels))
 
-	// get by client
-	storedParcels, err := // получите список посылок по идентификатору клиента, сохранённого в переменной client
-	// убедитесь в отсутствии ошибки
-	// убедитесь, что количество полученных посылок совпадает с количеством добавленных
-
-	// check
-	for _, parcel := range storedParcels {
-		// в parcelMap лежат добавленные посылки, ключ - идентификатор посылки, значение - сама посылка
-		// убедитесь, что все посылки из storedParcels есть в parcelMap
-		// убедитесь, что значения полей полученных посылок заполнены верно
-	}
+    // check
+    for _, p := range storedParcels {
+        expected, ok := parcelMap[p.Number]
+        require.True(t, ok, "посылка с number=%d не найдена в parcelMap", p.Number)
+        require.Equal(t, expected.Client, p.Client)
+        require.Equal(t, expected.Status, p.Status)
+        require.Equal(t, expected.Address, p.Address)
+        require.Equal(t, expected.CreatedAt, p.CreatedAt)
+    }
 }
